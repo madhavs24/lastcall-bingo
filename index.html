@@ -126,9 +126,22 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
 .photo-tile.has-photo img{object-fit:cover;padding:0;background:#003865;}
 .photo-tile:hover img{transform:scale(1.04);}
 .tile-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,56,101,.03) 30%,rgba(0,56,101,.82) 100%);pointer-events:none;}
-.photo-tile:not(.has-photo){background-color:#0d4f85;background-image:url("tile-bg.png");background-size:cover;background-position:center;background-repeat:no-repeat;}
+.photo-tile:not(.has-photo){background-color:#f2a900;background-image:url("globe-emblem.png");background-size:86% auto;background-position:center 42%;background-repeat:no-repeat;}
 .photo-tile:not(.has-photo) img{opacity:0;}
-.photo-tile:not(.has-photo) .tile-shade{display:block;background:rgba(3,22,46,.5);}
+.photo-tile:not(.has-photo) .tile-shade{display:block;background:rgba(242,169,0,.26);}
+.photo-tile:not(.has-photo) .tile-copy{color:#003865;}
+.photo-tile:not(.has-photo) .tile-copy strong{color:#003865;text-shadow:0 1px 2px rgba(255,251,232,.92),0 0 3px rgba(255,251,232,.96);}
+/* lock badge + locked state: prompts hidden and uploads disabled until unlock */
+.lock-badge{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:clamp(26px,4.6vw,40px);aspect-ratio:1;place-items:center;z-index:3;color:#fffbe8;background:rgba(0,56,101,.85);border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.lock-badge svg{width:52%;height:52%;fill:none;stroke:#fffbe8;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+#board.locked .photo-tile:not(.center-tile):not(.has-photo) .tile-copy{visibility:hidden;}
+#board.locked .photo-tile:not(.center-tile){cursor:default;}
+#board.locked .photo-tile:not(.center-tile):not(.has-photo) .lock-badge{display:grid;}
+#board.locked .center-tile{animation:centerpulse 1.7s ease-in-out infinite;}
+@keyframes centerpulse{0%,100%{box-shadow:inset 0 0 0 3px #003865,0 0 0 0 rgba(242,169,0,0);}50%{box-shadow:inset 0 0 0 3px #003865,0 0 0 5px rgba(242,169,0,.55);}}
+.lock-banner{display:none;margin:4px auto 2px;max-width:620px;padding:9px 14px;font-family:'Gabarito',sans-serif;font-weight:700;font-size:13px;line-height:1.3;text-align:center;color:#003865;background:#f2a900;border:2px solid #003865;}
+.lock-banner.pulse{animation:lbpulse .45s ease;}
+@keyframes lbpulse{0%,100%{transform:scale(1);}35%{transform:scale(1.04);}}
 .tile-copy{
   position:absolute;inset:0;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -150,13 +163,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
 .photo-tile.has-photo .tile-shade{background:linear-gradient(180deg,transparent 48%,rgba(0,56,101,.78) 100%);}
 .photo-tile.has-photo .tile-copy{inset:auto;right:6px;bottom:6px;left:6px;align-items:flex-start;justify-content:flex-end;text-align:left;padding:0;gap:0;}
 .photo-tile.has-photo .tile-copy strong{font-size:clamp(8px,1.5vw,13px);text-shadow:0 1px 2px rgba(0,20,40,.55);}
-/* Center square — snow globe background with centered GOLD "Promotional Item" text */
-.photo-tile.center-tile{box-shadow:inset 0 0 0 2px #003865;}
-.photo-tile.center-tile:not(.has-photo){background-color:#f2a900;background-image:url("center-globe.png");background-size:86% auto;background-position:center 44%;background-repeat:no-repeat;}
-.photo-tile.center-tile:not(.has-photo) img{opacity:0;}
-.photo-tile.center-tile:not(.has-photo) .tile-shade{display:block;background:rgba(242,169,0,.36);}
-.photo-tile.center-tile:not(.has-photo) .tile-copy{inset:0;justify-content:center;align-items:center;text-align:center;padding:7px;background:none;color:#003865;}
-.photo-tile.center-tile:not(.has-photo) .tile-copy strong{color:#003865;font-size:clamp(8px,1.8vw,14px);line-height:1.12;font-weight:700;text-shadow:0 1px 2px rgba(255,251,232,.9),0 0 3px rgba(255,251,232,.95);}
+/* Center square — same globe tile, kept distinct with a heavier ring as the always-open starter box */
+.photo-tile.center-tile{box-shadow:inset 0 0 0 3px #003865;}
 .tile-sheet{
   position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:98;
   display:none;align-items:flex-end;justify-content:center;
@@ -254,6 +262,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
       <span class="tiny-label">Your Bingo Card</span>
       <p><b id="countDone">0</b> of 25 complete</p>
     </div>
+    <p class="lock-banner" id="lockBanner"></p>
     <div class="photo-board" id="board"></div>
   </section>
   <footer class="photo-footer"><span>LAST CALL UNWRAPPED 2026</span></footer>
@@ -320,6 +329,16 @@ const CHALLENGES = [
 ];
 const PLACEHOLDER = "last-call-snow-globe.png";
 const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.6"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+/* ---------- unlock gating ----------
+   Prompts stay hidden and only the center box is tappable until UNLOCK_TIME,
+   so no one can pre-plan the card. Central Time (CST = UTC-6 in December). */
+const UNLOCK_PROD = Date.parse("2026-12-05T21:30:00-06:00"); // EVENT: Fri Dec 5 2026, 9:30 PM Central
+const UNLOCK_TEST = Date.parse("2026-12-02T21:35:00-06:00"); // TEST: ~30-min window tonight
+const UNLOCK_TIME = UNLOCK_TEST;                             // <<< switch to UNLOCK_PROD before the event
+function nowMs(){ return (typeof window.__LCNOW==="number") ? window.__LCNOW : Date.now(); }
+function isUnlocked(){ return nowMs() >= UNLOCK_TIME; }
 
 /* ---------- Storage (photos) ----------
    Saved on this phone, in this browser, so a refresh or a later visit
@@ -468,6 +487,7 @@ function buildBoard(){
       `<img src="${PLACEHOLDER}" alt="${label}" />`+
       `<span class="tile-shade"></span>`+
       `<span class="tile-copy"><small>TAKE A PHOTO WITH</small><strong>${label}</strong></span>`+
+      `<span class="lock-badge">${LOCK_SVG}</span>`+
       `<span class="found-mark">${CHECK_SVG}</span>`;
     btn.addEventListener("click",()=>onTileClick(i));
     board.appendChild(btn);
@@ -497,8 +517,40 @@ let sheetTile=null;
 const fileInput=document.getElementById("fileInput");
 function capture(i){ pendingTile=i; fileInput.value=""; fileInput.click(); }
 function onTileClick(i){
+  if(!isUnlocked() && i!==12){ flashLockBanner(); return; }   // only the center box is open before unlock
   if(found.has(i)) openTileSheet(i);
   else capture(i);
+}
+/* ---------- lock / reveal ---------- */
+let _unlockPoll=null;
+function setLockBanner(){
+  const b=document.getElementById("lockBanner"); if(!b) return;
+  const d=new Date(UNLOCK_TIME);
+  const opts={weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"};
+  b.innerHTML='🔒 Challenges unlock '+d.toLocaleString("en-US",opts)+' Central — start with the center square!';
+}
+function flashLockBanner(){
+  const b=document.getElementById("lockBanner"); if(!b) return;
+  b.style.display=""; b.classList.remove("pulse"); void b.offsetWidth; b.classList.add("pulse");
+}
+function applyLockState(){
+  const board=document.getElementById("board"); if(!board) return;
+  const locked=!isUnlocked();
+  board.classList.toggle("locked",locked);
+  const b=document.getElementById("lockBanner");
+  if(locked){ setLockBanner(); if(b) b.style.display=""; startUnlockPoll(); }
+  else if(b){ b.style.display="none"; }
+}
+function startUnlockPoll(){
+  if(_unlockPoll) return;
+  _unlockPoll=setInterval(function(){
+    if(isUnlocked()){
+      clearInterval(_unlockPoll); _unlockPoll=null;
+      const board=document.getElementById("board"); if(board) board.classList.remove("locked");
+      const b=document.getElementById("lockBanner"); if(b) b.style.display="none";
+      requestAnimationFrame(fitTileText);
+    }
+  },2000);
 }
 function openTileSheet(i){
   sheetTile=i;
@@ -729,6 +781,7 @@ document.getElementById("gateForm").addEventListener("submit",e=>{
   setPlayer({name,email});
   document.getElementById("gate").classList.remove("show");
   document.getElementById("app").classList.add("show");
+  try{ applyLockState(); }catch(e){}
   requestAnimationFrame(fitTileText);
 });
 
@@ -761,6 +814,7 @@ setTimeout(safeReveal, 6000);
 
 async function boot(){
   try{ buildBoard(); }catch(e){ console.error("buildBoard failed",e); }
+  try{ applyLockState(); }catch(e){ console.warn("lock state failed",e); }
   try{ await openDB(); }catch(e){ console.warn("openDB failed",e); }
   try{
     const photos=await getAllPhotos();
