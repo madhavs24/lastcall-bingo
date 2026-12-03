@@ -531,14 +531,14 @@ function setLockBanner(){
 }
 function flashLockBanner(){
   const b=document.getElementById("lockBanner"); if(!b) return;
-  b.style.display=""; b.classList.remove("pulse"); void b.offsetWidth; b.classList.add("pulse");
+  b.style.display="block"; b.classList.remove("pulse"); void b.offsetWidth; b.classList.add("pulse");
 }
 function applyLockState(){
   const board=document.getElementById("board"); if(!board) return;
   const locked=!isUnlocked();
   board.classList.toggle("locked",locked);
   const b=document.getElementById("lockBanner");
-  if(locked){ setLockBanner(); if(b) b.style.display=""; startUnlockPoll(); }
+  if(locked){ setLockBanner(); if(b) b.style.display="block"; startUnlockPoll(); }
   else if(b){ b.style.display="none"; }
 }
 function startUnlockPoll(){
