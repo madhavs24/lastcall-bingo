@@ -217,6 +217,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
 .win-card p{margin:0;font-size:13px;line-height:1.5;}
 .win-card .sent-note{margin-top:14px;font-size:11px;font-weight:700;}
 .win-close{margin-top:16px;padding:9px 22px;border:0;background:#003865;color:#fffbe8;font-family:'Gabarito',sans-serif;font-weight:700;font-size:14px;cursor:pointer;}
+.win-save{display:none;margin-top:14px;padding:9px 22px;background:#f2a900;color:#003865;font-family:'Gabarito',sans-serif;font-weight:800;font-size:14px;text-decoration:none;cursor:pointer;border:0;}
 .photo-tile.bingo-line::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px #fffbe8;pointer-events:none;z-index:4;}
 @keyframes win-in{from{opacity:0;transform:rotate(-12deg) scale(.4);}}
 
@@ -282,6 +283,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
     <strong>BINGO!</strong>
     <p id="winName">Nice work!</p>
     <p class="sent-note" id="sentNote"></p>
+    <a class="win-save" id="saveCard" download="my-bingo-card.jpg">Save your bingo card</a>
     <button type="button" class="win-close" id="winClose">Keep going</button>
   </div>
 </div>
@@ -706,6 +708,68 @@ function getBingoLine(){
   }
   return null;
 }
+/* ---------- winner bingo-card image (composited on a canvas, no external libs) ---------- */
+function _drawCover(ctx,im,x,y,w,h){
+  const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height;
+  if(!iw||!ih) return;
+  const s=Math.max(w/iw,h/ih), dw=iw*s, dh=ih*s;
+  ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  ctx.drawImage(im, x+(w-dw)/2, y+(h-dh)/2, dw, dh); ctx.restore();
+}
+function _wrapLabel(ctx,text,cx,cy,maxW,lh){
+  const words=String(text).split(/\s+/), lines=[]; let cur="";
+  words.forEach(function(w){ const t=cur?cur+" "+w:w; if(ctx.measureText(t).width>maxW && cur){ lines.push(cur); cur=w; } else cur=t; });
+  if(cur) lines.push(cur);
+  const start=cy-(lines.length-1)*lh/2;
+  lines.forEach(function(ln,i){ ctx.fillText(ln,cx,start+i*lh); });
+}
+async function buildCardImage(player,when){
+  const photos=await getAllPhotos();
+  const COLS=5, CELL=200, GAP=8, PAD=30, HEAD=160;
+  const gridW=COLS*CELL+(COLS-1)*GAP, W=gridW+PAD*2, H=HEAD+gridW+PAD;
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+  const ctx=cv.getContext("2d");
+  ctx.fillStyle="#fffbe8"; ctx.fillRect(0,0,W,H);
+  ctx.textAlign="center"; ctx.textBaseline="alphabetic";
+  ctx.fillStyle="#003865"; ctx.font="800 42px Gabarito, Arial, sans-serif";
+  ctx.fillText("LAST CALL UNWRAPPED — BINGO!", W/2, 58);
+  ctx.font="700 30px Gabarito, Arial, sans-serif";
+  ctx.fillText(player.name||"Winner", W/2, 100);
+  ctx.fillStyle="#9a6a00"; ctx.font="500 20px 'DM Sans', Arial, sans-serif";
+  const ts=when.toLocaleString("en-US",{timeZone:"America/Chicago"});
+  ctx.fillText((player.email||"")+"   •   "+ts+" CT", W/2, 130);
+  const winSet=new Set(getBingoLine()||[]);
+  const imgs={}, urls=[];
+  await Promise.all(Object.keys(photos).map(function(k){
+    return new Promise(function(resolve){
+      let src; try{ src=(photos[k] instanceof Blob)?URL.createObjectURL(photos[k]):photos[k]; }catch(e){ resolve(); return; }
+      if(photos[k] instanceof Blob) urls.push(src);
+      const im=new Image();
+      im.onload=function(){ imgs[k]=im; resolve(); };
+      im.onerror=function(){ resolve(); };
+      im.src=src;
+    });
+  }));
+  ctx.textBaseline="middle";
+  for(let i=0;i<25;i++){
+    const r=Math.floor(i/5), c=i%5, x=PAD+c*(CELL+GAP), y=HEAD+r*(CELL+GAP);
+    ctx.fillStyle=(i===12)?"#c81d25":"#0d4f85"; ctx.fillRect(x,y,CELL,CELL);
+    const im=imgs[String(i)];
+    if(im){ _drawCover(ctx,im,x,y,CELL,CELL); }
+    else{ ctx.fillStyle="rgba(255,251,232,.95)"; ctx.font="600 14px 'DM Sans', Arial, sans-serif"; _wrapLabel(ctx, CHALLENGES[i], x+CELL/2, y+CELL/2, CELL-20, 17); }
+    const lw=winSet.has(i)?8:4;
+    ctx.strokeStyle="#f2a900"; ctx.lineWidth=lw; ctx.strokeRect(x+lw/2,y+lw/2,CELL-lw,CELL-lw);
+  }
+  urls.forEach(function(u){ try{URL.revokeObjectURL(u);}catch(e){} });
+  const dataURL=cv.toDataURL("image/jpeg",0.85);
+  const blob=await new Promise(function(res){ try{ cv.toBlob(function(b){res(b);},"image/jpeg",0.85); }catch(e){ res(null); } });
+  return {blob:blob, dataURL:dataURL};
+}
+function showSaveCard(card){
+  if(!card||!card.dataURL) return;
+  const a=document.getElementById("saveCard"); if(!a) return;
+  a.href=card.dataURL; a.style.display="inline-block";
+}
 function checkWin(){
   if(localStorage.getItem("lc_won")) return;   // celebrate only once
   const line=getBingoLine();
@@ -717,32 +781,39 @@ function checkWin(){
   runConfetti(4200);
   const player=getPlayer();
   document.getElementById("winName").textContent=(player.name?player.name.split(" ")[0]+", ":"")+"you got a bingo!";
-  setTimeout(function(){ document.getElementById("winScreen").classList.add("show"); sendWinnerEmail(player,when); },1200);
+  setTimeout(async function(){
+    document.getElementById("winScreen").classList.add("show");
+    let card=null;
+    try{ card=await buildCardImage(player,when); showSaveCard(card); }catch(e){ console.warn("card image failed",e); }
+    sendWinnerEmail(player,when,card);
+  },1200);
 }
 var _winClose=document.getElementById("winClose");
 if(_winClose) _winClose.addEventListener("click",function(){ document.getElementById("winScreen").classList.remove("show"); });
 
-async function sendWinnerEmail(player,when){
+async function sendWinnerEmail(player,when,card){
   const note=document.getElementById("sentNote");
   const finishedAt=when.toLocaleString("en-US",{timeZone:"America/Chicago"});
   if(!WEB3FORMS_ACCESS_KEY){
-    console.log("[would send winner]",{name:player.name,email:player.email,finishedAt});
+    console.log("[would send winner]",{name:player.name,email:player.email,finishedAt,hasCard:!!(card&&card.blob)});
     note.textContent="";
     return;
   }
   try{
-    const r=await fetch("https://api.web3forms.com/submit",{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        access_key:WEB3FORMS_ACCESS_KEY,
-        subject:WINNER_EMAIL_SUBJECT,
-        from_name:"Last Call Bingo",
-        name:player.name, email:player.email,
-        message:`Winner: ${player.name}\nBeloit email: ${player.email}\nFinished: ${finishedAt} (CT)`
-      })
-    });
-    note.textContent = r.ok ? "Your win has been recorded. 🎉" : "Saved locally (email send failed).";
-  }catch(e){ console.error(e); note.textContent="Saved locally (email send failed)."; }
+    const fd=new FormData();            // multipart so the bingo-card image can ride along as an attachment
+    fd.append("access_key",WEB3FORMS_ACCESS_KEY);
+    fd.append("subject",WINNER_EMAIL_SUBJECT);
+    fd.append("from_name","Last Call Bingo");
+    fd.append("name",player.name||"");
+    fd.append("email",player.email||"");
+    fd.append("message",`Winner: ${player.name}\nBeloit email: ${player.email}\nFinished: ${finishedAt} (CT)`);
+    if(card&&card.blob){
+      const safe=(player.name||"card").replace(/[^a-z0-9]+/gi,"_").slice(0,40);
+      fd.append("attachment",card.blob,`bingo-${safe}.jpg`);
+    }
+    const r=await fetch("https://api.web3forms.com/submit",{ method:"POST", body:fd });
+    note.textContent = r.ok ? "Your win has been recorded. 🎉" : "Saved on your phone — tap “Save your bingo card”.";
+  }catch(e){ console.error(e); note.textContent="Saved on your phone — tap “Save your bingo card”."; }
 }
 
 /* ---------- confetti (self-contained) ---------- */
