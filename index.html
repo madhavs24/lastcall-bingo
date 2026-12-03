@@ -285,7 +285,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
     <p id="winName">Nice work!</p>
     <p class="sent-note" id="sentNote"></p>
     <a class="win-save" id="saveCard" download="my-bingo-card.jpg">Save your bingo card</a>
-    <p class="win-claim">Show it at the prize booth to claim your prize 🎁</p>
+    <p class="win-claim">Show your saved bingo card at the prize booth to claim your prize 🎁</p>
     <button type="button" class="win-close" id="winClose">Keep going</button>
   </div>
 </div>
@@ -725,6 +725,16 @@ function _wrapLabel(ctx,text,cx,cy,maxW,lh){
   const start=cy-(lines.length-1)*lh/2;
   lines.forEach(function(ln,i){ ctx.fillText(ln,cx,start+i*lh); });
 }
+function _drawCandyStripes(ctx,x,y,w,h){
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
+  ctx.fillStyle="#c81d25"; ctx.fillRect(x,y,w,h);
+  ctx.translate(x+w/2,y+h/2); ctx.rotate(Math.PI/4);
+  ctx.fillStyle="#ffffff";
+  var span=Math.ceil(w+h);
+  for(var p=-span;p<span;p+=30){ ctx.fillRect(p,-span,15,span*2); }
+  ctx.restore();
+}
 async function buildCardImage(player,when){
   const photos=await getAllPhotos();
   const COLS=5, CELL=200, GAP=8, PAD=30, HEAD=160;
@@ -752,13 +762,22 @@ async function buildCardImage(player,when){
       im.src=src;
     });
   }));
+  const globeImg=await new Promise(function(res){ var im=new Image(); im.onload=function(){res(im);}; im.onerror=function(){res(null);}; im.src="globe-emblem.png"; });
   ctx.textBaseline="middle";
   for(let i=0;i<25;i++){
     const r=Math.floor(i/5), c=i%5, x=PAD+c*(CELL+GAP), y=HEAD+r*(CELL+GAP);
-    ctx.fillStyle=(i===12)?"#c81d25":"#0d4f85"; ctx.fillRect(x,y,CELL,CELL);
     const im=imgs[String(i)];
-    if(im){ _drawCover(ctx,im,x,y,CELL,CELL); }
-    else{ ctx.fillStyle="rgba(255,251,232,.95)"; ctx.font="600 14px 'DM Sans', Arial, sans-serif"; _wrapLabel(ctx, CHALLENGES[i], x+CELL/2, y+CELL/2, CELL-20, 17); }
+    if(im){
+      ctx.fillStyle=(i===12)?"#c81d25":"#0d4f85"; ctx.fillRect(x,y,CELL,CELL);
+      _drawCover(ctx,im,x,y,CELL,CELL);
+    } else {
+      if(i===12){ _drawCandyStripes(ctx,x,y,CELL,CELL); } else { ctx.fillStyle="#0d4f85"; ctx.fillRect(x,y,CELL,CELL); }
+      if(globeImg){ var gw=CELL*0.84, gh=gw*((globeImg.naturalHeight||globeImg.height)/(globeImg.naturalWidth||globeImg.width)); ctx.save(); ctx.beginPath(); ctx.rect(x,y,CELL,CELL); ctx.clip(); ctx.drawImage(globeImg, x+(CELL-gw)/2, y+0.42*(CELL-gh), gw, gh); ctx.restore(); }
+      ctx.save(); ctx.shadowColor="rgba(0,0,0,.92)"; ctx.shadowBlur=4; ctx.shadowOffsetY=1;
+      ctx.fillStyle="#fffbe8"; ctx.font="700 14px 'DM Sans', Arial, sans-serif";
+      _wrapLabel(ctx, CHALLENGES[i], x+CELL/2, y+CELL/2, CELL-20, 17);
+      ctx.restore();
+    }
     const lw=winSet.has(i)?8:4;
     ctx.strokeStyle="#f2a900"; ctx.lineWidth=lw; ctx.strokeRect(x+lw/2,y+lw/2,CELL-lw,CELL-lw);
   }
