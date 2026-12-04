@@ -346,7 +346,7 @@ const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11"
    so no one can pre-plan the card. Central Time (CST = UTC-6 in December). */
 const UNLOCK_PROD = Date.parse("2026-12-05T21:30:00-06:00"); // EVENT: Fri Dec 5 2026, 9:30 PM Central
 const UNLOCK_TEST = Date.parse("2026-12-02T22:20:00-06:00"); // TEST: unlocks 10:20 PM Central (team demo)
-const UNLOCK_TIME = UNLOCK_TEST;                             // <<< switch to UNLOCK_PROD before the event
+const UNLOCK_TIME = UNLOCK_PROD;                             // EVENT LOCK: unlocks Fri Dec 5 2026, 9:30 PM Central
 function nowMs(){ return Date.now(); }
 function isUnlocked(){ return nowMs() >= UNLOCK_TIME; }
 
