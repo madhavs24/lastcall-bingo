@@ -284,7 +284,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #f2a900;outline-offset:3p
     <strong>BINGO!</strong>
     <p id="winName">Nice work!</p>
     <p class="sent-note" id="sentNote"></p>
-    <a class="win-save" id="saveCard" download="my-bingo-card.jpg">Save your bingo card</a>
+    <button type="button" class="win-save" id="saveCard">Save your bingo card</button>
     <p class="win-claim">Show your saved bingo card at the prize booth to claim your prize 🎁</p>
     <button type="button" class="win-close" id="winClose">Keep going</button>
   </div>
@@ -786,10 +786,45 @@ async function buildCardImage(player,when){
   const blob=await new Promise(function(res){ try{ cv.toBlob(function(b){res(b);},"image/jpeg",0.85); }catch(e){ res(null); } });
   return {blob:blob, dataURL:dataURL};
 }
+let _lastCard=null;
 function showSaveCard(card){
+  if(!card||(!card.blob&&!card.dataURL)) return;
+  _lastCard=card;
+  const btn=document.getElementById("saveCard"); if(!btn) return;
+  btn.style.display="inline-block";
+  if(!btn._wired){ btn._wired=true; btn.addEventListener("click",function(){ saveCardImage(_lastCard); }); }
+}
+function openCardFallback(card){
   if(!card||!card.dataURL) return;
-  const a=document.getElementById("saveCard"); if(!a) return;
-  a.href=card.dataURL; a.style.display="inline-block";
+  try{ const w=window.open("","_blank"); if(w){ w.document.body.style.margin="0"; w.document.body.innerHTML='<img src="'+card.dataURL+'" style="width:100%;height:auto;display:block" alt="Your bingo card">'; return; } }catch(e){}
+  try{ location.href=card.dataURL; }catch(e){}
+}
+/* Save works per device: iPhone can't use <a download>, so share the file (Save Image / Save to Files);
+   Android & laptops get a real download; anything else opens the image to long-press-save. */
+function saveCardImage(card){
+  if(!card) return;
+  const blob=card.blob||null;
+  const file=blob?new File([blob],"last-call-bingo.jpg",{type:"image/jpeg"}):null;
+  const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  if(isIOS){
+    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:"Last Call Unwrapped — Bingo"}).catch(function(err){
+        if(err&&err.name==="AbortError") return;   // user dismissed the share sheet
+        openCardFallback(card);
+      });
+    } else { openCardFallback(card); }
+    return;
+  }
+  if(blob){
+    try{
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a"); a.href=url; a.download="last-call-bingo.jpg";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ try{URL.revokeObjectURL(url);}catch(e){} },15000);
+      return;
+    }catch(e){}
+  }
+  openCardFallback(card);
 }
 function checkWin(){
   if(localStorage.getItem("lc_won")) return;   // celebrate only once
